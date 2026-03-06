@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>رستوران مدرن زایقه | ثبت سفارش</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        :root { --primary: #c0392b; --secondary: #2c3e50; --accent: #f1c40f; --bg: #f8f9fa; --success: #27ae60; }
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Tahoma', 'Segoe UI', sans-serif; }
+        body { background-color: var(--bg); color: #333; padding-bottom: 80px; }
+        header { background: linear-gradient(135deg, var(--secondary), #1a252f); color: white; padding: 25px 20px; text-align: center; position: sticky; top: 0; z-index: 100; }
+        header h1 { margin-bottom: 8px; font-size: 1.8rem; }
+        header p { color: var(--accent); font-size: 0.95rem; }
+        .filter-bar { background: white; padding: 15px 20px; position: sticky; top: 90px; z-index: 99; box-shadow: 0 3px 10px rgba(0,0,0,0.1); }
+        .search-box { display: flex; gap: 10px; margin-bottom: 15px; }
+        .search-box input { flex: 1; padding: 12px 15px; border: 2px solid #e0e0e0; border-radius: 10px; font-size: 1rem; outline: none; }
+        .search-box input:focus { border-color: var(--primary); }
+        .search-box button { padding: 12px 20px; background: var(--secondary); color: white; border: none; border-radius: 10px; cursor: pointer; }
+        .categories { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px; scrollbar-width: none; }
+        .categories::-webkit-scrollbar { display: none; }
+        .cat-btn { padding: 10px 20px; background: #f1f1f1; border: none; border-radius: 25px; cursor: pointer; white-space: nowrap; transition: all 0.3s; color: var(--secondary); }
+        .cat-btn:hover, .cat-btn.active { background: var(--primary); color: white; transform: translateY(-2px); }
+        .cat-btn.active { box-shadow: 0 4px 12px rgba(192, 57, 43, 0.4); }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px 15px; }
+        .section-title { margin: 25px 0 15px; font-size: 1.4rem; color: var(--secondary); border-right: 5px solid var(--primary); padding-right: 15px; display: flex; justify-content: space-between; align-items: center; }
+        .result-count { font-size: 0.9rem; color: #777; font-weight: normal; }
+        .menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 25px; }
+        .food-card { background: white; border-radius: 15px; overflow: hidden; box-shadow: 0 5px 15px rgba(0,0,0,0.08); transition: transform 0.3s; display: none; }
+        .food-card.show { display: block; animation: fadeIn 0.4s ease; }
+        .food-card:hover { transform: translateY(-8px); box-shadow: 0 10px 25px rgba(0,0,0,0.15); }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .food-img { width: 100%; height: 220px; background: linear-gradient(135deg, #667eea, #764ba2); display: flex; align-items: center; justify-content: center; font-size: 4rem; background-size: cover; background-position: center; position: relative; }
+        .food-img::after { content: ''; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(to bottom, transparent 60%, rgba(0,0,0,0.4)); }
+        .food-info { padding: 20px; }
+        .food-title { font-size: 1.3rem; margin-bottom: 8px; color: var(--secondary); }
+        .food-category { font-size: 0.85rem; color: #888; margin-bottom: 10px; display: block; }
+        .food-price { color: var(--primary); font-weight: bold; font-size: 1.2rem; }
+        .add-btn { display: block; width: 100%; padding: 12px; margin-top: 15px; background: var(--secondary); color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 1rem; transition: background 0.3s; }
+        .add-btn:hover { background: var(--primary); }
+        .checkout-section { background: white; padding: 30px; margin-top: 40px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); }
+        .form-group { margin-bottom: 20px; }
+        .form-group label { display: block; margin-bottom: 8px; font-weight: bold; }
+        .form-group input, .form-group textarea { width: 100%; padding: 14px; border: 2px solid #e0e0e0; border-radius: 10px; font-size: 1rem; }
+        .form-group input:focus, .form-group textarea:focus { outline: none; border-color: var(--primary); }
+        .submit-btn { background: linear-gradient(135deg, var(--primary), #e74c3c); color: white; padding: 16px; border: none; border-radius: 10px; font-size: 1.2rem; cursor: pointer; width: 100%; font-weight: bold; }
+        .submit-btn:disabled { background: #ccc; cursor: not-allowed; }
+        #cartSummary { background: linear-gradient(135deg, #f5f7fa, #e4e8eb); padding: 20px; border-radius: 10px; margin-bottom: 25px; border: 2px dashed var(--secondary); }
+        #cartSummary ul { list-style: none; margin: 15px 0; }
+        #cartSummary li { padding: 8px 0; border-bottom: 1px solid #ddd; display: flex; justify-content: space-between; }
+        .map-section { background: white; padding: 25px; border-radius: 15px; margin-bottom: 25px; box-shadow: 0 3px 15px rgba(0,0,0,0.1); }
+        .map-section h3 { margin-bottom: 15px; color: var(--secondary); display: flex; align-items: center; gap: 10px; }
+        #map { height: 400px; border-radius: 12px; z-index: 1; margin-bottom: 15px; }
+        .location-info { background: #e8f8f5; padding: 15px; border-radius: 10px; border-right: 4px solid var(--success); }
+        .location-info p { margin: 5px 0; color: #555; }
+        .location-info strong { color: var(--secondary); }
+        .use-location-btn { background: var(--success); color: white; padding: 12px 25px; border: none; border-radius: 10px; cursor: pointer; font-size: 1rem; margin-top: 10px; display: inline-flex; align-items: center; gap: 8px; }
+        .use-location-btn:hover { background: #1e8449; }
+        .cart-float { position: fixed; bottom: 25px; left: 25px; background: linear-gradient(135deg, var(--accent), #f39c12); color: var(--secondary); padding: 15px 30px; border-radius: 50px; font-weight: bold; box-shadow: 0 5px 20px rgba(0,0,0,0.3); cursor: pointer; z-index: 1000; display: flex; align-items: center; gap: 10px; }
+        .notification { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: var(--success); color: white; padding: 15px 30px; border-radius: 10px; z-index: 2000; display: none; animation: slideDown 0.5s ease; }
+        @keyframes slideDown { from { top: -50px; opacity: 0; } to { top: 20px; opacity: 1; } }
+        .status-box { display: none; background: #e8f8f5; border: 2px solid var(--success); padding: 20px; border-radius: 10px; margin-top: 20px; text-align: center; }
+        .status-box h3 { color: var(--success); margin-bottom: 10px; }
+        .admin-reply { background: white; padding: 15px; border-radius: 8px; margin-top: 15px; text-align: right; border-right: 4px solid var(--primary); }
+        .empty-state { text-align: center; padding: 40px 20px; color: #777; display: none; }
+        .empty-state.show { display: block; }
+        .empty-state span { font-size: 3rem; display: block; margin-bottom: 15px; }
+        @media (max-width: 600px) {
+            header h1 { font-size: 1.4rem; }
+            .filter-bar { top: 75px; }
+            .cart-float { bottom: 15px; left: 15px; padding: 12px 20px; font-size: 0.9rem; }
+            .search-box { flex-direction: column; }
+            .search-box button { width: 100%; }
+            #map { height: 300px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="notification" id="notification"></div>
+<header>
+    <h1>🍽 رستوران مدرن زایقه</h1>
+    <p>سفارش آنلاین با پیگیری لحظه‌ای - غذاهای اصیل افغانی</p>
+</header>
+
+<div class="filter-bar">
+    <div class="search-box">
+        <input type="text" id="searchInput" placeholder="🔍 جستجوی غذا (مثلاً: کباب، پلو...)">
+        <button onclick="filterMenu()">جستجو</button>
+    </div>
+    <div class="categories" id="categoryButtons">
+        <button class="cat-btn active" data-category="all">همه</button>
+        <button class="cat-btn" data-category="kabab">کباب‌ها</button>
+        <button class="cat-btn" data-category="polo">پلوها</button>
+        <button class="cat-btn" data-category="soup">سوپ و آش</button>
+        <button class="cat-btn" data-category="dumpling">منتو و آشک</button>
+        <button class="cat-btn" data-category="bread">نان و بولانی</button>
+        <button class="cat-btn" data-category="meat">گوشت‌ها</button>
+        <button class="cat-btn" data-category="drink">نوشیدنی‌ها</button>
+        <button class="cat-btn" data-category="dessert">دسر و شیرینی</button>
+    </div>
+</div>
+
+<div class="container">
+    <h2 class="section-title">
+        <span>منوی غذاهای افغانی</span>
+        <span class="result-count" id="resultCount">۰ آیتم</span>
+    </h2>
+    <div class="menu-grid" id="menuContainer"></div>
+    <div class="empty-state" id="emptyState">
+        <span>🔍</span>
+        <p>غذایی با این مشخصات پیدا نشد!</p>
+        <button onclick="resetFilter()" style="margin-top: 15px; padding: 10px 25px; background: var(--secondary); color: white; border: none; border-radius: 8px; cursor: pointer;">نمایش همه غذاها</button>
+    </div>
+
+    <div class="checkout-section" id="checkoutForm">
+        <h2 class="section-title" style="margin-top: 0;">📝 تکمیل سفارش</h2>
+        <div id="cartSummary"><p style="text-align: center; color: #777;">سبد خرید شما خالی است</p></div>
+        <form id="orderForm">
+            <div class="form-group">
+                <label>👤 نام و تخلص:</label>
+                <input type="text" id="name" required placeholder="مثال: احمد احمدی">
+            </div>
+            <div class="form-group">
+                <label>📱 شماره تماس:</label>
+                <input type="tel" id="phone" required placeholder="0799xxxxxx">
+            </div>
+            <div class="map-section">
+                <h3>📍 انتخاب موقعیت روی نقشه</h3>
+                <div id="map"></div>
+                <div class="location-info">
+                    <p><strong>آدرس:</strong> <span id="mapAddress">برای دریافت آدرس، روی نقشه کلیک کنید</span></p>
+                    <p><strong>مختصات:</strong> <span id="mapCoords">-</span></p>
+                    <button type="button" class="use-location-btn" onclick="getCurrentLocation()">📍 استفاده از موقعیت فعلی من</button>
+                </div>
+                <input type="hidden" id="latitude" required>
+                <input type="hidden" id="longitude" required>
+            </div>
+            <div class="form-group">
+                <label>📍 آدرس دقیق (تکمیلی):</label>
+                <textarea id="address" rows="2" placeholder="جزئیات بیشتر مانند کوچه، پلاک، طبقه..."></textarea>
+            </div>
+            <button type="submit" class="submit-btn" id="submitBtn">🚀 ثبت نهایی سفارش</button>
+        </form>
+        <div class="status-box" id="statusBox">
+            <h3>✅ سفارش شما ثبت شد!</h3>
+            <p>کد پیگیری: <strong id="orderIdDisplay"></strong></p>
+            <div id="statusText" style="margin: 10px 0; font-weight: bold; color: var(--secondary);">وضعیت: در حال بررسی</div>
+            <div id="adminReplyBox" class="admin-reply" style="display: none;">
+                <strong>👨‍🍳 پاسخ مدیر:</strong>
+                <p id="adminReplyText"></p>
+            </div>
+            <button onclick="location.reload()" style="margin-top: 15px; padding: 10px 20px; background: var(--secondary); color: white; border: none; border-radius: 5px; cursor: pointer;">سفارش جدید</button>
+        </div>
+    </div>
+</div>
+
+<div class="cart-float" onclick="document.getElementById('checkoutForm').scrollIntoView({behavior: 'smooth'})">
+    🛒 <span id="cartCount">0</span> آیتم | <span id="cartTotal">0</span> افغانی
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, query, where, onSnapshot, orderBy } from "https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+        apiKey: "API_KEY_خود_را_اینجا_بگذارید",
+        authDomain: "PROJECT_ID.firebaseapp.com",
+        projectId: "PROJECT_ID",
+        storageBucket: "PROJECT_ID.appspot.com",
+        messagingSenderId: "SENDER_ID",
+        appId: "APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // ========================================
+    // غذاهای اصیل افغانی - دسته‌بندی کامل
+    // ========================================
+    const foods = [
+        // =====================
+        // ۱. کباب‌ها (۷ نوع)
+        // =====================
+        { id: 1, name: "کباب چوپان", price: 600, img: "images/kabab-chopan.jpg", category: "kabab" },
+        { id: 2, name: "کباب لقمه", price: 550, img: "images/kabab-loqma.jpg", category: "kabab" },
+        { id: 3, name: "کباب غوره", price: 650, img: "images/kabab-ghora.jpg", category: "kabab" },
+        { id: 4, name: "کباب باریک", price: 500, img: "images/kabab-barik.jpg", category: "kabab" },
+        { id: 5, name: "کباب دیگی", price: 580, img: "images/kabab-deghi.jpg", category: "kabab" },
+        { id: 6, name: "کباب مرغ", price: 450, img: "images/kabab-morgh.jpg", category: "kabab" },
+        { id: 7, name: "کوفته", price: 480, img: "images/kofte.jpg", category: "kabab" },
+        
+        // =====================
+        // ۲. پلوها (۸ نوع)
+        // =====================
+        { id: 8, name: "پلو کابلی", price: 350, img: "images/polo-kabuli.jpg", category: "polo" },
+        { id: 9, name: "پلو ماست", price: 280, img: "images/polo-mast.jpg", category: "polo" },
+        { id: 10, name: "پلو نخود", price: 300, img: "images/polo-nokhod.jpg", category: "polo" },
+        { id: 11, name: "پلو کشمش", price: 380, img: "images/polo-keshmesh.jpg", category: "polo" },
+        { id: 12, name: "پلو زعفرانی", price: 400, img: "images/polo-zaferani.jpg", category: "polo" },
+        { id: 13, name: "چلو گوشت", price: 550, img: "images/chelow-goosht.jpg", category: "polo" },
+        { id: 14, name: "دلمه بادمجان", price: 320, img: "images/dolma-bademjan.jpg", category: "polo" },
+        { id: 15, name: "دلمه کدو", price: 300, img: "images/dolma-kadoo.jpg", category: "polo" },
+        
+        // =====================
+        // ۳. سوپ و آش (۴ نوع)
+        // =====================
+        { id: 16, name: "شله ماش", price: 200, img: "images/shola-mash.jpg", category: "soup" },
+        { id: 17, name: "آش رشته", price: 250, img: "images/ash-reshteh.jpg", category: "soup" },
+        { id: 18, name: "شوروا", price: 280, img: "images/shorwa.jpg", category: "soup" },
+        { id: 19, name: "آش جو", price: 220, img: "images/ash-ju.jpg", category: "soup" },
+        
+        // =====================
+        // ۴. منتو و آشک (۳ نوع)
+        // =====================
+        { id: 20, name: "منتو (۱۰ عدد)", price: 400, img: "images/mantu.jpg", category: "dumpling" },
+        { id: 21, name: "آشک", price: 300, img: "images/ashak.jpg", category: "dumpling" },
+        { id: 22, name: "آشک و منتو", price: 450, img: "images/ashak-mantu.jpg", category: "dumpling" },
+        
+        // =====================
+        // ۵. نان و بولانی (۵ نوع)
+        // =====================
+        { id: 23, name: "بولانی کچالو", price: 150, img: "images/bolani-kachaloo.jpg", category: "bread" },
+        { id: 24, name: "بولانی گندنه", price: 180, img: "images/bolani-gandana.jpg", category: "bread" },
+        { id: 25, name: "بولانی اسفناج", price: 160, img: "images/bolani-esfanaj.jpg", category: "bread" },
+        { id: 26, name: "نان تنوری", price: 30, img: "images/nan-tanori.jpg", category: "bread" },
+        { id: 27, name: "نان روغنی", price: 50, img: "images/nan-rogani.jpg", category: "bread" },
+        
+        // =====================
+        // ۶. گوشت‌ها (۳ نوع)
+        // =====================
+        { id: 28, name: "پایه", price: 450, img: "images/paya.jpg", category: "meat" },
+        { id: 29, name: "قرمه", price: 500, img: "images/qorma.jpg", category: "meat" },
+        { id: 30, name: "دلمه", price: 350, img: "images/dolma.jpg", category: "meat" },
+        
+        // =====================
+        // ۷. نوشیدنی‌ها (۶ نوع)
+        // =====================
+        { id: 31, name: "دوغ", price: 40, img: "images/dough.jpg", category: "drink" },
+        { id: 32, name: "چای شیرین", price: 50, img: "images/chai-shirin.jpg", category: "drink" },
+        { id: 33, name: "چای سبز", price: 50, img: "images/chai-sabz.jpg", category: "drink" },
+        { id: 34, name: "شربت", price: 60, img: "images/sharbat.jpg", category: "drink" },
+        { id: 35, name: "نوشابه", price: 50, img: "images/noshabeh.jpg", category: "drink" },
+        { id: 36, name: "آب معدنی", price: 30, img: "images/ab-madari.jpg", category: "drink" },
+        
+        // =====================
+        // ۸. دسر و شیرینی (۶ نوع)
+        // =====================
+        { id: 37, name: "فیرنی", price: 120, img: "images/firni.jpg", category: "dessert" },
+        { id: 38, name: "جلبی", price: 80, img: "images/jalebi.jpg", category: "dessert" },
+        { id: 39, name: "گوش‌فیل", price: 100, img: "images/gosh-fil.jpg", category: "dessert" },
+        { id: 40, name: "شیربرنج", price: 100, img: "images/shirbirinj.jpg", category: "dessert" },
+        { id: 41, name: "خامه‌بوب", price: 150, img: "images/khame-bob.jpg", category: "dessert" },
+        { id: 42, name: "بسته", price: 120, img: "images/basta.jpg", category: "dessert" }
+    ];
+
+    const categoryNames = {
+        'all': 'همه غذاها',
+        'kabab': 'کباب‌ها',
+        'polo': 'پلوها',
+        'soup': 'سوپ و آش',
+        'dumpling': 'منتو و آشک',
+        'bread': 'نان و بولانی',
+        'meat': 'گوشت‌ها',
+        'drink': 'نوشیدنی‌ها',
+        'dessert': 'دسر و شیرینی'
+    };
+
+    let cart = [];
+    let currentCategory = 'all';
+    let searchQuery = '';
+    let map, marker;
+    let selectedLocation = null;
+
+    function initMap() {
+        const defaultLat = 34.5553;
+        const defaultLng = 69.2075;
+        map = L.map('map').setView([defaultLat, defaultLng], 13);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+        marker = L.marker([defaultLat, defaultLng], { draggable: true }).addTo(map);
+        marker.on('dragend', function() {
+            const pos = marker.getLatLng();
+            updateLocation(pos.lat, pos.lng);
+        });
+        map.on('click', function(e) {
+            marker.setLatLng(e.latlng);
+            updateLocation(e.latlng.lat, e.latlng.lng);
+        });
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+                    map.setView([lat, lng], 15);
+                    marker.setLatLng([lat, lng]);
+                    updateLocation(lat, lng);
+                },
+                function(error) {
+                    console.log("Geolocation error:", error);
+                    getAddressFromCoords(defaultLat, defaultLng);
+                }
+            );
+        } else {
+            getAddressFromCoords(defaultLat, defaultLng);
+        }
+    }
+
+    function updateLocation(lat, lng) {
+        selectedLocation = { lat, lng };
+        document.getElementById('latitude').value = lat;
+        document.getElementById('longitude').value = lng;
+        document.getElementById('mapCoords').innerText = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+        getAddressFromCoords(lat, lng);
+    }
+
+    async function getAddressFromCoords(lat, lng) {
+        try {
+            const response = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=fa`);
+            const data = await response.json();
+            const address = data.display_name || 'آدرس یافت نشد';
+            document.getElementById('mapAddress').innerText = address;
+            const addressField = document.getElementById('address');
+            if (!addressField.value || addressField.value.length < 10) {
+                addressField.value = address;
+            }
+        } catch (error) {
+            console.error("Geocoding error:", error);
+            document.getElementById('mapAddress').innerText = 'خطا در دریافت آدرس';
+        }
+    }
+
+    window.getCurrentLocation = function() {
+        if (!navigator.geolocation) {
+            showNotification("❌ مرورگر شما از موقعیت‌یابی پشتیبانی نمی‌کند");
+            return;
+        }
+        showNotification("📍 در حال دریافت موقعیت...");
+        navigator.geolocation.getCurrentPosition(
+            async function(position) {
+                const lat = position.coords.latitude;
+                const lng = position.coords.longitude;
+                map.setView([lat, lng], 16);
+                marker.setLatLng([lat, lng]);
+                updateLocation(lat, lng);
+                showNotification("✅ موقعیت شما دریافت شد");
+            },
+            function(error) {
+                let msg = "❌ خطا: ";
+                switch(error.code) {
+                    case error.PERMISSION_DENIED: msg += "دسترسی به موقعیت رد شد"; break;
+                    case error.POSITION_UNAVAILABLE: msg += "اطلاعات موقعیت موجود نیست"; break;
+                    case error.TIMEOUT: msg += "زمان درخواست به پایان رسید"; break;
+                }
+                showNotification(msg);
+            },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+        );
+    };
+
+    const menuContainer = document.getElementById('menuContainer');
+    
+    function renderMenu(foodList) {
+        menuContainer.innerHTML = '';
+        if(foodList.length === 0) {
+            document.getElementById('emptyState').classList.add('show');
+            document.getElementById('resultCount').innerText = '۰ آیتم';
+            return;
+        }
+        document.getElementById('emptyState').classList.remove('show');
+        document.getElementById('resultCount').innerText = `${foodList.length} آیتم`;
+        
+        foodList.forEach(food => {
+            const card = document.createElement('div');
+            card.className = `food-card show`;
+            card.dataset.category = food.category;
+            card.innerHTML = `
+                <div class="food-img" style="background-image: url('${food.img}')" onerror="this.style.background='linear-gradient(135deg, #667eea, #764ba2)'"></div>
+                <div class="food-info">
+                    <span class="food-category">${categoryNames[food.category]}</span>
+                    <h3 class="food-title">${food.name}</h3>
+                    <div class="food-price">${food.price.toLocaleString()} افغانی</div>
+                    <button class="add-btn" onclick="window.addToCart(${food.id})">➕ افزودن به سبد</button>
+                </div>`;
+            menuContainer.appendChild(card);
+        });
+    }
+
+    renderMenu(foods);
+
+    window.addToCart = (id) => {
+        const food = foods.find(f => f.id === id);
+        cart.push(food);
+        updateCartUI();
+        showNotification(`✅ ${food.name} به سبد اضافه شد`);
+    };
+
+    function updateCartUI() {
+        const total = cart.reduce((sum, item) => sum + item.price, 0);
+        document.getElementById('cartCount').innerText = cart.length;
+        document.getElementById('cartTotal').innerText = total.toLocaleString();
+        const summaryDiv = document.getElementById('cartSummary');
+        if(cart.length === 0) {
+            summaryDiv.innerHTML = '<p style="text-align: center; color: #777;">سبد خرید شما خالی است</p>';
+        } else {
+            let html = "<h3 style='margin-bottom: 15px;'>🛒 سبد خرید شما</h3><ul>";
+            const counts = {};
+            cart.forEach(i => counts[i.name] = (counts[i.name] || 0) + 1);
+            for (const [name, count] of Object.entries(counts)) {
+                const f = foods.find(x => x.name === name);
+                html += `<li><span>${name} × ${count}</span><span>${(f.price * count).toLocaleString()} افغانی</span></li>`;
+            }
+            html += `</ul><hr><strong style='font-size: 1.1rem; color: var(--primary);'>💰 مجموع: ${total.toLocaleString()} افغانی</strong>`;
+            summaryDiv.innerHTML = html;
+        }
+    }
+
+    function showNotification(msg) {
+        const n = document.getElementById('notification');
+        n.innerText = msg;
+        n.style.display = 'block';
+        setTimeout(() => n.style.display = 'none', 3000);
+    }
+
+    function filterMenu() {
+        searchQuery = document.getElementById('searchInput').value.trim().toLowerCase();
+        applyFilters();
+    }
+
+    function applyFilters() {
+        const filtered = foods.filter(food => {
+            const matchCategory = currentCategory === 'all' || food.category === currentCategory;
+            const matchSearch = food.name.toLowerCase().includes(searchQuery);
+            return matchCategory && matchSearch;
+        });
+        renderMenu(filtered);
+    }
+
+    document.querySelectorAll('.cat-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            currentCategory = this.dataset.category;
+            applyFilters();
+        });
+    });
+
+    document.getElementById('searchInput').addEventListener('input', function() {
+        searchQuery = this.value.trim().toLowerCase();
+        applyFilters();
+    });
+
+    window.resetFilter = function() {
+        document.getElementById('searchInput').value = '';
+        document.querySelectorAll('.cat-btn').forEach(b => b.classList.remove('active'));
+        document.querySelector('[data-category="all"]').classList.add('active');
+        currentCategory = 'all';
+        searchQuery = '';
+        renderMenu(foods);
+    };
+
+    document.getElementById('orderForm').addEventListener('submit', async function(e) {
+        e.preventDefault();
+        if(cart.length === 0) return showNotification("❌ لطفاً ابتدا غذا انتخاب کنید!");
+        if(!selectedLocation) {
+            showNotification("❌ لطفاً موقعیت خود را روی نقشه انتخاب کنید");
+            document.querySelector('.map-section').scrollIntoView({ behavior: 'smooth' });
+            return;
+        }
+        const btn = document.getElementById('submitBtn');
+        btn.disabled = true;
+        btn.innerText = 'در حال ثبت...';
+        const name = document.getElementById('name').value;
+        const phone = document.getElementById('phone').value;
+        const address = document.getElementById('address').value;
+        const total = cart.reduce((sum, item) => sum + item.price, 0);
+        const latitude = document.getElementById('latitude').value;
+        const longitude = document.getElementById('longitude').value;
+        const mapAddress = document.getElementById('mapAddress').innerText;
+        try {
+            const docRef = await addDoc(collection(db, "orders"), {
+                name, phone, address,
+                items: cart.map(i => i.name),
+                total,
+                latitude: parseFloat(latitude),
+                longitude: parseFloat(longitude),
+                mapAddress,
+                status: "در حال بررسی",
+                adminReply: "",
+                createdAt: new Date()
+            });
+            document.getElementById('orderForm').style.display = 'none';
+            document.getElementById('cartSummary').style.display = 'none';
+            document.getElementById('statusBox').style.display = 'block';
+            document.getElementById('orderIdDisplay').innerText = docRef.id.substring(0, 8);
+            const q = query(collection(db, "orders"), where("__name__", "==", docRef.id));
+            onSnapshot(q, (snapshot) => {
+                snapshot.forEach((doc) => {
+                    const data = doc.data();
+                    document.getElementById('statusText').innerText = "وضعیت: " + data.status;
+                    if(data.adminReply) {
+                        document.getElementById('adminReplyBox').style.display = 'block';
+                        document.getElementById('adminReplyText').innerText = data.adminReply;
+                    }
+                });
+            });
+            showNotification("✅ سفارش ثبت شد!");
+        } catch (error) {
+            console.error("Error: ", error);
+            showNotification("❌ خطا در ثبت سفارش");
+            btn.disabled = false;
+            btn.innerText = '🚀 ثبت نهایی سفارش';
+        }
+    });
+
+    window.addEventListener('load', initMap);
+</script>
+
+</body>
+</html>
